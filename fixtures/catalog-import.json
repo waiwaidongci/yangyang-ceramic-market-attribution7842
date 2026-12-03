@@ -1,0 +1,42 @@
+{
+  "key": "main",
+  "candidates": [
+    {
+      "id": "clay-demos",
+      "title": "Kiln wheel lesson",
+      "facets": {
+        "popularity": 50,
+        "category": 1,
+        "stall": 10,
+        "covered": 1
+      },
+      "begin": 100,
+      "end": 5000
+    },
+    {
+      "id": "clay-sales",
+      "title": "Kiln cups tray",
+      "facets": {
+        "popularity": 20,
+        "category": 1,
+        "stall": 10,
+        "covered": 0
+      },
+      "begin": 100,
+      "end": 5000
+    },
+    {
+      "id": "clay-glaze",
+      "title": "Glaze samples",
+      "facets": {
+        "popularity": 25,
+        "category": 1,
+        "stall": 11,
+        "covered": 0
+      },
+      "begin": 100,
+      "end": 5000
+    }
+  ],
+  "aliases": {}
+}

@@ -1,0 +1,11 @@
+{
+  "key": "main",
+  "policy": {
+    "label_delay": 30,
+    "dwell_minimum": 5,
+    "max_exposures": 2,
+    "repeat_minutes": 5,
+    "prior_weight": 10,
+    "covered_weight": 5
+  }
+}
