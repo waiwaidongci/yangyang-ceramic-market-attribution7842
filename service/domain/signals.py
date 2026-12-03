@@ -97,6 +97,40 @@ def read_one(db, key):
                        decode(row["details"].encode())).body()
 
 
+def correct(db, data, allowed):
+    """Compare-and-swap an observation after its intake window has closed.
+
+    The caller must prove the previously stored payload with ``expected_fingerprint``;
+    a stale proof loses to whatever committed first. Corrections bypass the
+    watermark because their purpose is to repair late-arriving event-time facts.
+    """
+    entry = Observation.parse(data)
+    if entry.kind not in allowed:
+        raise ValueError("Unsupported observation kind")
+    expected = data.get("expected_fingerprint")
+    if not isinstance(expected, str):
+        raise ValueError("A correction requires the previous payload fingerprint")
+    row = db.execute(
+        "SELECT fingerprint,subject,kind FROM observation WHERE event=?", (entry.key,),
+    ).fetchone()
+    if row is None:
+        raise ServiceError(404, "event_missing", "No such observation")
+    if row["fingerprint"] != expected:
+        raise ServiceError(409, "fingerprint_changed",
+                           "Observation changed since the correction was prepared")
+    if (row["subject"], row["kind"]) != (entry.subject, entry.kind):
+        raise ServiceError(422, "identity_mismatch",
+                           "A correction keeps the observation subject and kind")
+    digest = payload_hash(entry.body())
+    if digest == expected:
+        return {"event": entry.key, "corrected": False, "fingerprint": digest}
+    db.execute(
+        "UPDATE observation SET at=?,value=?,details=?,fingerprint=? WHERE event=?",
+        (entry.time, entry.value, encode(entry.details), digest, entry.key),
+    )
+    return {"event": entry.key, "corrected": True, "fingerprint": digest}
+
+
 def window(db, subject, kind, start, end, limit=250):
     if number(end) < number(start):
         raise ValueError("Window end precedes its start")

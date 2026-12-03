@@ -1,0 +1,313 @@
+[
+  {
+    "action": "stage-catalog",
+    "data": {
+      "key": "main",
+      "aliases": {},
+      "candidates": [
+        {
+          "id": "stall-10-a",
+          "title": "Wheel demo",
+          "facets": {
+            "popularity": 50,
+            "category": 1,
+            "stall": 10,
+            "covered": 1
+          },
+          "begin": 0,
+          "end": 100000
+        },
+        {
+          "id": "stall-10-b",
+          "title": "Cup tray",
+          "facets": {
+            "popularity": 20,
+            "category": 1,
+            "stall": 10,
+            "covered": 0
+          },
+          "begin": 0,
+          "end": 100000
+        },
+        {
+          "id": "stall-11-a",
+          "title": "Glaze bar",
+          "facets": {
+            "popularity": 30,
+            "category": 1,
+            "stall": 11,
+            "covered": 0
+          },
+          "begin": 0,
+          "end": 100000
+        }
+      ]
+    },
+    "expect": {
+      "revision": 1,
+      "created": true
+    }
+  },
+  {
+    "action": "stage-policy",
+    "data": {
+      "key": "main",
+      "policy": {
+        "label_delay": 300,
+        "dwell_minimum": 5,
+        "max_exposures": 3,
+        "repeat_minutes": 1,
+        "prior_weight": 10,
+        "covered_weight": 5
+      }
+    },
+    "expect": {
+      "revision": 1
+    }
+  },
+  {
+    "action": "publish-catalog",
+    "data": {
+      "key": "main",
+      "revision": 1,
+      "generation": 0,
+      "reason": "go"
+    },
+    "expect": {
+      "generation": 1
+    }
+  },
+  {
+    "action": "publish-policy",
+    "data": {
+      "key": "main",
+      "revision": 1,
+      "generation": 0,
+      "reason": "go"
+    },
+    "expect": {
+      "generation": 1
+    }
+  },
+  {
+    "action": "sample-stall-exposure",
+    "data": {
+      "key": "main",
+      "decision": "sample-1",
+      "time": 100,
+      "category": 1,
+      "visitor": "guest-a"
+    },
+    "expect": {
+      "count": 2,
+      "label_until": 400
+    }
+  },
+  {
+    "action": "sample-stall-exposure",
+    "data": {
+      "key": "main",
+      "decision": "sample-2",
+      "time": 200,
+      "category": 1,
+      "visitor": "guest-a"
+    },
+    "expect": {
+      "count": 2,
+      "label_until": 500
+    }
+  },
+  {
+    "action": "record-signal",
+    "data": {
+      "event": "shared-dwell",
+      "subject": "sample-1",
+      "kind": "stall-dwell",
+      "time": 250,
+      "value": 7,
+      "details": {
+        "id": "stall-10-a",
+        "position": 1,
+        "visitor": "guest-a",
+        "stall": 10
+      }
+    },
+    "expect": {
+      "inserted": true
+    }
+  },
+  {
+    "action": "close-signal-window",
+    "data": {
+      "kind": "stall-dwell",
+      "closed_before": 600,
+      "expected": 0
+    },
+    "expect": {
+      "advanced": true
+    }
+  },
+  {
+    "action": "close-signal-window",
+    "data": {
+      "kind": "stall-pass",
+      "closed_before": 600,
+      "expected": 0
+    },
+    "expect": {
+      "advanced": true
+    }
+  },
+  {
+    "action": "export-stall-training-labels",
+    "data": {
+      "decision": "sample-1"
+    },
+    "expect": {
+      "label_status": "ready"
+    }
+  },
+  {
+    "action": "export-stall-training-labels",
+    "data": {
+      "decision": "sample-2"
+    },
+    "expect": {
+      "label_status": "ready"
+    }
+  },
+  {
+    "action": "issue-training-batch",
+    "data": {
+      "batch": "batch-unsigned",
+      "key": "main",
+      "time": 210,
+      "decisions": [
+        "sample-1",
+        "sample-2"
+      ]
+    },
+    "expect": {
+      "state": "unsigned",
+      "inserted": true
+    }
+  },
+  {
+    "action": "issue-training-batch",
+    "data": {
+      "batch": "batch-unsigned",
+      "key": "main",
+      "time": 210,
+      "decisions": [
+        "sample-1",
+        "sample-2"
+      ]
+    },
+    "expect": {
+      "state": "unsigned",
+      "inserted": false
+    }
+  },
+  {
+    "action": "issue-training-batch",
+    "data": {
+      "batch": "batch-signed",
+      "key": "main",
+      "time": 211,
+      "decisions": [
+        "sample-1",
+        "sample-2"
+      ]
+    },
+    "expect": {
+      "state": "unsigned"
+    }
+  },
+  {
+    "action": "sign-training-batch",
+    "data": {
+      "batch": "batch-signed",
+      "time": 212,
+      "note": "data team accepted"
+    },
+    "expect": {
+      "state": "signed",
+      "closed": true
+    }
+  },
+  {
+    "action": "correct-signal",
+    "data": {
+      "event": "shared-dwell",
+      "subject": "sample-1",
+      "kind": "stall-dwell",
+      "time": 250,
+      "value": 2,
+      "details": {
+        "id": "stall-10-a",
+        "position": 1,
+        "visitor": "guest-a",
+        "stall": 10
+      },
+      "expected_fingerprint": "7ecf086ad1bccdf85e9ebf3b58740ca15bc700f463f2df5ee9f4855e89a43291"
+    },
+    "expect": {
+      "corrected": true
+    }
+  },
+  {
+    "action": "issue-training-batch",
+    "data": {
+      "batch": "batch-replacement",
+      "key": "main",
+      "time": 220,
+      "decisions": [
+        "sample-1",
+        "sample-2"
+      ],
+      "replacement_of": "batch-signed"
+    },
+    "expect": {
+      "state": "unsigned",
+      "replacement_of": "batch-signed"
+    }
+  },
+  {
+    "action": "inspect-training-batch",
+    "data": {
+      "batch": "batch-unsigned"
+    },
+    "expect": {
+      "state": "void"
+    }
+  },
+  {
+    "action": "inspect-training-batch",
+    "data": {
+      "batch": "batch-signed"
+    },
+    "expect": {
+      "state": "superseded",
+      "replaced_by": "batch-replacement"
+    }
+  },
+  {
+    "action": "inspect-training-batch",
+    "data": {
+      "batch": "batch-replacement"
+    },
+    "expect": {
+      "state": "unsigned"
+    }
+  },
+  {
+    "action": "list-training-batches",
+    "data": {
+      "key": "main",
+      "since": 200
+    },
+    "expect": {
+      "key": "main"
+    }
+  }
+]

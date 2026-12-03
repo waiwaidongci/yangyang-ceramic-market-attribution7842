@@ -21,6 +21,15 @@ def validate(data):
 
 
 def check_signal(db, data):
+    entry = _signal_identity(db, data)
+    issue = decisions.read(db, entry.subject)
+    if not issue["created"] <= entry.time < issue["body"]["label_until"]:
+        raise ServiceError(409, "outside_attribution_window", "Signal falls outside the label window")
+    _signal_value(entry)
+    return entry
+
+
+def _signal_identity(db, data):
     entry = signals.Observation.parse(data)
     if entry.kind not in OBSERVATIONS:
         raise ValueError("Only dwell and pass events qualify")
@@ -32,12 +41,28 @@ def check_signal(db, data):
         raise ServiceError(422, "exposure_mismatch", "Signal does not identify a sampled stall and visitor")
     if entry.details.get("position") != item["position"]:
         raise ServiceError(422, "position_mismatch", "Signal position differs from the emitted sample")
-    if not issue["created"] <= entry.time < body["label_until"]:
-        raise ServiceError(409, "outside_attribution_window", "Signal falls outside the label window")
+    if entry.details.get("stall") not in (None, item["stall"]):
+        raise ServiceError(422, "stall_mismatch", "Signal stall differs from the emitted sample")
+    if "stall" not in entry.details:
+        # Backfill the physical stall so attribution groups can key on it even
+        # when the producer omitted it from the event details.
+        entry.details["stall"] = item["stall"]
+    return entry
+
+
+def _signal_value(entry):
     if entry.kind == "stall-pass":
         revisions.number(entry.value, 0, 0)
     else:
         revisions.number(entry.value, 1, 3600)
+
+
+def check_correction(db, data):
+    # A correction may legitimately move event time after the window closed; only
+    # the subject/stall/position identity and the value domain are validated.
+    entry = _signal_identity(db, data)
+    _signal_value(entry)
+    return entry
 
 
 def recent_ids(db, key, visitor, now, horizon):
@@ -87,21 +112,25 @@ def labels(db, data):
     closed = min(signals.watermark(db, kind) for kind in OBSERVATIONS)
     if closed < ended:
         return {"label_status": "awaiting_events", "sample": [], "closed_before": closed}
-    dwell = signals.window(db, issue["decision"], "stall-dwell", issue["created"], ended-1, 1000)
+    # Reconcile every group this decision belongs to. Overlapping windows of the
+    # same visitor-stall pair are matched together, never window by window.
+    from . import attribution
+    for synced in attribution.sync_decision_groups(db, issue["decision"]):
+        if not synced["sealed"]:
+            return {"label_status": "awaiting_events", "sample": [], "closed_before": closed}
     passes = signals.window(db, issue["decision"], "stall-pass", issue["created"], ended-1, 1000)
-    if len(dwell) == 1000 or len(passes) == 1000:
+    if len(passes) == 1000:
         raise ServiceError(409, "label_overflow", "Too many signals for a bounded attribution window")
-    grouped = {}
-    for row in dwell + passes:
-        grouped.setdefault(row["details"]["id"], []).append(row)
-    positive_threshold = facts["dwell_threshold"]
     results = []
     for exposure in facts["exposures"]:
-        rows = grouped.get(exposure["id"], [])
-        best = max((e["value"] for e in rows), default=0)
-        observed = best >= positive_threshold
-        results.append(exposure | {"label": int(observed), "maximum_dwell": best,
-                                   "signals": sorted(e["event"] for e in rows)})
+        assignment = attribution.assignment_for(db, issue["decision"], exposure["id"])
+        evidence = [] if assignment is None else [assignment["event"]]
+        maximum_dwell = 0
+        if assignment is not None:
+            maximum_dwell = signals.read_one(db, assignment["event"])["value"]
+        results.append(exposure | {"label": int(assignment is not None),
+                                   "maximum_dwell": maximum_dwell,
+                                   "signals": evidence})
     return {"label_status": "ready", "sample": results, "closed_before": closed,
             "catalog_generation": issue["sources"][0]["generation"],
             "label_policy": issue["sources"][1]["revision"]}
